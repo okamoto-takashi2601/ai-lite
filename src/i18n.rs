@@ -95,7 +95,7 @@ const TABLE: &[(&str, [&str; 3])] = &[
     ("thinner", ["太さ未満", "Dày dưới", "Thinner than"]),
     ("del_thin", ["細い線{}件を削除", "Xoá {} path nét mảnh", "Delete {} thin paths"]),
     ("del_dup", ["重複パスを削除", "Xoá path trùng nhau", "Delete duplicate paths"]),
-    ("hint0", ["PDF / AI ファイルをドロップするか「開く」を押してください", "Kéo thả file PDF / AI vào đây hoặc bấm Mở", "Drop a PDF / AI file here or press Open"]),
+    ("hint0", ["PDF / AI / EPS ファイルをドロップするか「開く」を押してください", "Kéo thả file PDF / AI / EPS vào đây hoặc bấm Mở", "Drop a PDF / AI / EPS file here or press Open"]),
     ("opening", ["開いています...", "Đang mở...", "Opening..."]),
     ("opened", ["{} を開きました ({} パス)", "Đã mở {} ({} path)", "Opened {} ({} paths)"]),
     ("deleted", ["{} パスを削除しました", "Đã xoá {} path", "Deleted {} paths"]),
@@ -104,5 +104,5 @@ const TABLE: &[(&str, [&str; 3])] = &[
     ("picked", ["同じ種類の線を{}件選択", "Đã chọn {} path cùng loại", "Selected {} paths of the same type"]),
     ("help", ["クリック: 同じ線を選択 · Ctrl+クリック: 1本 · ドラッグ: 範囲選択 · Shift: 追加 · 中/右ドラッグ: 移動 · ホイール: ズーム", "Nhấp: chọn cả loại nét · Ctrl+nhấp: 1 path · kéo: chọn khung · Shift: thêm · chuột giữa/phải: di chuyển · lăn: zoom", "Click: select same stroke type · Ctrl+click: one path · drag: box select · Shift: add · middle/right drag: pan · wheel: zoom"]),
     ("draw_ms", ["描画 {} ms", "vẽ {} ms", "draw {} ms"]),
-    ("err_nopdf", ["PDF形式のAI/PDFではありません (PostScript系EPS/AIは未対応)", "Không phải PDF/AI dạng PDF (EPS/AI kiểu PostScript chưa được hỗ trợ)", "Not a PDF-based file (PostScript EPS/AI is not supported)"]),
+    ("err_nopdf", ["開けません: PDF / Illustrator の AI・EPS ではありません", "Không mở được: không phải PDF hoặc AI/EPS của Illustrator", "Cannot open: not a PDF or Illustrator AI/EPS file"]),
 ];

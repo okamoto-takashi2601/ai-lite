@@ -1,5 +1,6 @@
 #![windows_subsystem = "windows"]
 
+mod eps;
 mod i18n;
 mod model;
 use i18n::Lang;
@@ -596,7 +597,7 @@ impl eframe::App for App {
                     self.rx = None;
                 }
                 Ok(Err(e)) => {
-                    self.msg = if e == "NOPDF" { self.lang.t("err_nopdf").into() } else { e };
+                    self.msg = if e == "NOEPS" { self.lang.t("err_nopdf").into() } else { e };
                     self.rx = None;
                 }
                 Err(_) => ctx.request_repaint(),
@@ -638,7 +639,7 @@ impl eframe::App for App {
                 ui.selectable_value(&mut self.about, true, lang.t("tab_about"));
                 ui.separator();
                 if ui.button(lang.t("open")).clicked() {
-                    if let Some(p) = rfd::FileDialog::new().add_filter("PDF / AI", &["pdf", "ai"]).pick_file() {
+                    if let Some(p) = rfd::FileDialog::new().add_filter("PDF / AI / EPS", &["pdf", "ai", "eps"]).pick_file() {
                         self.open(p);
                     }
                 }

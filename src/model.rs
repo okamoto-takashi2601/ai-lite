@@ -88,6 +88,58 @@ pub struct Page {
     pub images: usize,
 }
 
+#[allow(clippy::too_many_arguments)]
+pub fn make_path(
+    ops: Vec<u8>,
+    pts: Vec<f32>,
+    stroke: Option<Color>,
+    fill: Option<Color>,
+    width: f32,
+    dash: Vec<f32>,
+    phase: f32,
+    even_odd: bool,
+) -> VPath {
+        let mut bbox = [f32::MAX, f32::MAX, f32::MIN, f32::MIN];
+        let mut len = 0.0;
+        let mut prev: Option<(f32, f32)> = None;
+        for p in pts.chunks_exact(2) {
+            bbox[0] = bbox[0].min(p[0]);
+            bbox[1] = bbox[1].min(p[1]);
+            bbox[2] = bbox[2].max(p[0]);
+            bbox[3] = bbox[3].max(p[1]);
+            if let Some(q) = prev {
+                len += (p[0] - q.0).hypot(p[1] - q.1);
+            }
+            prev = Some((p[0], p[1]));
+        }
+        let mut est = 0.0f32;
+        let mut k = 0;
+        let mut p0 = (0.0f32, 0.0f32);
+        for &op in &ops {
+            match op {
+                OP_M => {
+                    p0 = (pts[k], pts[k + 1]);
+                    k += 2;
+                }
+                OP_L => {
+                    p0 = (pts[k], pts[k + 1]);
+                    est += 1.0;
+                    k += 2;
+                }
+                OP_C => {
+                    let q = &pts[k..k + 6];
+                    let d1 = (p0.0 - 2.0 * q[0] + q[2]).hypot(p0.1 - 2.0 * q[1] + q[3]);
+                    let d2 = (q[0] - 2.0 * q[2] + q[4]).hypot(q[1] - 2.0 * q[3] + q[5]);
+                    est += (6.0 * d1.max(d2) / (8.0 * FLATTEN_TOL_PT)).sqrt().ceil().max(1.0);
+                    p0 = (q[4], q[5]);
+                    k += 6;
+                }
+                _ => est += 1.0,
+            }
+        }
+    VPath { ops, pts, stroke, fill, width, dash, phase, even_odd, bbox, len, est }
+}
+
 type Mat = [f32; 6];
 
 fn mat_mul(a: &Mat, b: &Mat) -> Mat {
@@ -176,59 +228,18 @@ impl<'a> Interp<'a> {
         if ops.is_empty() || !(stroke || fill) {
             return;
         }
-        let mut bbox = [f32::MAX, f32::MAX, f32::MIN, f32::MIN];
-        let mut len = 0.0;
-        let mut prev: Option<(f32, f32)> = None;
-        for p in pts.chunks_exact(2) {
-            bbox[0] = bbox[0].min(p[0]);
-            bbox[1] = bbox[1].min(p[1]);
-            bbox[2] = bbox[2].max(p[0]);
-            bbox[3] = bbox[3].max(p[1]);
-            if let Some(q) = prev {
-                len += (p[0] - q.0).hypot(p[1] - q.1);
-            }
-            prev = Some((p[0], p[1]));
-        }
-        let mut est = 0.0f32;
-        let mut k = 0;
-        let mut p0 = (0.0f32, 0.0f32);
-        for &op in &ops {
-            match op {
-                OP_M => {
-                    p0 = (pts[k], pts[k + 1]);
-                    k += 2;
-                }
-                OP_L => {
-                    p0 = (pts[k], pts[k + 1]);
-                    est += 1.0;
-                    k += 2;
-                }
-                OP_C => {
-                    let q = &pts[k..k + 6];
-                    let d1 = (p0.0 - 2.0 * q[0] + q[2]).hypot(p0.1 - 2.0 * q[1] + q[3]);
-                    let d2 = (q[0] - 2.0 * q[2] + q[4]).hypot(q[1] - 2.0 * q[3] + q[5]);
-                    est += (6.0 * d1.max(d2) / (8.0 * FLATTEN_TOL_PT)).sqrt().ceil().max(1.0);
-                    p0 = (q[4], q[5]);
-                    k += 6;
-                }
-                _ => est += 1.0,
-            }
-        }
         let m = &self.gs.ctm;
         let scale = (m[0] * m[3] - m[1] * m[2]).abs().sqrt();
-        self.page.paths.push(VPath {
+        self.page.paths.push(make_path(
             ops,
             pts,
-            stroke: stroke.then_some(self.gs.stroke),
-            fill: fill.then_some(self.gs.fill),
-            width: self.gs.width * scale,
-            dash: self.gs.dash.iter().map(|d| d * scale).collect(),
-            phase: self.gs.phase * scale,
-            even_odd: eo,
-            bbox,
-            len,
-            est,
-        });
+            stroke.then_some(self.gs.stroke),
+            fill.then_some(self.gs.fill),
+            self.gs.width * scale,
+            self.gs.dash.iter().map(|d| d * scale).collect(),
+            self.gs.phase * scale,
+            eo,
+        ));
     }
 
     fn set_color(&mut self, args: &[Object], stroke: bool) {
@@ -398,6 +409,23 @@ fn rect_of(o: &Object) -> Option<[f32; 4]> {
 }
 
 pub fn load(bytes: &[u8]) -> Result<Page, String> {
+    let pdf = load_pdf(bytes);
+    if let Ok(p) = &pdf {
+        if !p.paths.is_empty() {
+            return pdf;
+        }
+    }
+    if let Ok(p) = crate::eps::load(bytes) {
+        return Ok(p);
+    }
+    match pdf {
+        Err(e) if e != "NOPDF" => Err(e),
+        Err(_) => Err("NOEPS".into()),
+        ok => ok,
+    }
+}
+
+fn load_pdf(bytes: &[u8]) -> Result<Page, String> {
     let start = bytes
         .windows(5)
         .position(|w| w == b"%PDF-")

@@ -32,13 +32,36 @@ fn main() -> eframe::Result {
         cli(&args[1..]);
         return Ok(());
     }
-    let opts = eframe::NativeOptions {
+    std::panic::set_hook(Box::new(|info| {
+        error_box(&info.to_string());
+    }));
+    let mut opts = eframe::NativeOptions {
         viewport: egui::ViewportBuilder::default()
             .with_inner_size([1200.0, 800.0])
             .with_drag_and_drop(true),
         ..Default::default()
     };
-    eframe::run_native(
+    opts.wgpu_options.wgpu_setup = eframe::egui_wgpu::WgpuSetup::CreateNew(
+        eframe::egui_wgpu::WgpuSetupCreateNew {
+            native_adapter_selector: Some(std::sync::Arc::new(|adapters, surface| {
+                use eframe::wgpu::DeviceType;
+                adapters
+                    .iter()
+                    .filter(|a| surface.is_none_or(|s| a.is_surface_supported(s)))
+                    .min_by_key(|a| match a.get_info().device_type {
+                        DeviceType::DiscreteGpu => 0,
+                        DeviceType::IntegratedGpu => 1,
+                        DeviceType::VirtualGpu => 2,
+                        DeviceType::Cpu => 3,
+                        DeviceType::Other => 4,
+                    })
+                    .cloned()
+                    .ok_or_else(|| "no usable graphics adapter".to_string())
+            })),
+            ..eframe::egui_wgpu::WgpuSetupCreateNew::without_display_handle()
+        },
+    );
+    let r = eframe::run_native(
         "AI Lite",
         opts,
         Box::new(move |cc| {
@@ -51,7 +74,19 @@ fn main() -> eframe::Result {
             }
             Ok(Box::new(app))
         }),
-    )
+    );
+    if let Err(e) = &r {
+        error_box(&e.to_string());
+    }
+    r
+}
+
+fn error_box(msg: &str) {
+    rfd::MessageDialog::new()
+        .set_level(rfd::MessageLevel::Error)
+        .set_title("AI Lite")
+        .set_description(msg)
+        .show();
 }
 
 fn scan(a: &[String]) {

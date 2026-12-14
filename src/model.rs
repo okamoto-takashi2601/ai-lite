@@ -1,7 +1,8 @@
 use lopdf::content::Content;
 use lopdf::{dictionary, Dictionary, Document, Object, ObjectId, Stream};
 use std::collections::hash_map::DefaultHasher;
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
+use std::rc::Rc;
 use std::fmt::Write as _;
 use std::hash::{Hash, Hasher};
 
@@ -80,8 +81,18 @@ pub struct VPath {
     pub est: f32,
 }
 
+pub struct TextItem {
+    pub x: f32,
+    pub y: f32,
+    pub size: f32,
+    pub angle: f32,
+    pub text: String,
+    pub color: Color,
+}
+
 pub struct Page {
     pub paths: Vec<VPath>,
+    pub labels: Vec<TextItem>,
     pub media: [f32; 4],
     pub rotate: i64,
     pub texts: usize,
@@ -140,9 +151,9 @@ pub fn make_path(
     VPath { ops, pts, stroke, fill, width, dash, phase, even_odd, bbox, len, est }
 }
 
-type Mat = [f32; 6];
+pub type Mat = [f32; 6];
 
-fn mat_mul(a: &Mat, b: &Mat) -> Mat {
+pub fn mat_mul(a: &Mat, b: &Mat) -> Mat {
     [
         a[0] * b[0] + a[1] * b[2],
         a[0] * b[1] + a[1] * b[3],
@@ -163,6 +174,127 @@ struct Gs {
     phase: f32,
 }
 
+#[derive(Default)]
+struct Font {
+    two_byte: bool,
+    uni: HashMap<u32, String>,
+    w: HashMap<u32, f32>,
+    dw: f32,
+    first: u32,
+    widths: Vec<f32>,
+}
+
+struct TextState {
+    tm: Mat,
+    tlm: Mat,
+    font: Option<Rc<Font>>,
+    fs: f32,
+    tc: f32,
+    tw: f32,
+    th: f32,
+    tl: f32,
+    rise: f32,
+    mode: i64,
+}
+
+const IDENT: Mat = [1.0, 0.0, 0.0, 1.0, 0.0, 0.0];
+
+enum Piece<'b> {
+    Str(&'b [u8]),
+    Adj(f32),
+}
+
+fn hex_val(b: &[u8]) -> u32 {
+    b.iter().fold(0u32, |a, x| (a << 8) | *x as u32)
+}
+
+fn utf16(b: &[u8]) -> String {
+    let u: Vec<u16> = b.chunks(2).map(|c| if c.len() == 2 { ((c[0] as u16) << 8) | c[1] as u16 } else { c[0] as u16 }).collect();
+    String::from_utf16_lossy(&u)
+}
+
+fn parse_cmap(data: &[u8]) -> HashMap<u32, String> {
+    enum T {
+        Hex(Vec<u8>),
+        Word(Vec<u8>),
+        Open,
+        Close,
+    }
+    let mut toks = Vec::new();
+    let mut i = 0;
+    while i < data.len() {
+        let c = data[i];
+        if c == b'<' && data.get(i + 1) != Some(&b'<') {
+            let j = data[i..].iter().position(|b| *b == b'>').map(|k| i + k).unwrap_or(data.len());
+            let hex: Vec<u8> = data[i + 1..j].iter().filter(|b| b.is_ascii_hexdigit()).copied().collect();
+            let bytes = hex
+                .chunks(2)
+                .map(|p| u8::from_str_radix(std::str::from_utf8(p).unwrap_or("0"), 16).unwrap_or(0))
+                .collect();
+            toks.push(T::Hex(bytes));
+            i = j + 1;
+        } else if c == b'[' {
+            toks.push(T::Open);
+            i += 1;
+        } else if c == b']' {
+            toks.push(T::Close);
+            i += 1;
+        } else if c.is_ascii_alphabetic() {
+            let j = data[i..].iter().position(|b| !b.is_ascii_alphanumeric()).map(|k| i + k).unwrap_or(data.len());
+            toks.push(T::Word(data[i..j].to_vec()));
+            i = j;
+        } else {
+            i += 1;
+        }
+    }
+    let mut map = HashMap::new();
+    let mut k = 0;
+    while k < toks.len() {
+        match &toks[k] {
+            T::Word(w) if w == b"beginbfchar" => {
+                k += 1;
+                while let (Some(T::Hex(a)), Some(T::Hex(b))) = (toks.get(k), toks.get(k + 1)) {
+                    map.insert(hex_val(a), utf16(b));
+                    k += 2;
+                }
+            }
+            T::Word(w) if w == b"beginbfrange" => {
+                k += 1;
+                while let (Some(T::Hex(lo)), Some(T::Hex(hi))) = (toks.get(k), toks.get(k + 1)) {
+                    let (lo, hi) = (hex_val(lo), hex_val(hi));
+                    k += 2;
+                    match toks.get(k) {
+                        Some(T::Hex(d)) => {
+                            let base = utf16(d);
+                            let first = base.chars().last().map(|c| c as u32).unwrap_or(0);
+                            let prefix: String = base.chars().take(base.chars().count().saturating_sub(1)).collect();
+                            for c in lo..=hi.min(lo + 65535) {
+                                if let Some(ch) = char::from_u32(first + (c - lo)) {
+                                    map.insert(c, format!("{prefix}{ch}"));
+                                }
+                            }
+                            k += 1;
+                        }
+                        Some(T::Open) => {
+                            k += 1;
+                            let mut c = lo;
+                            while let Some(T::Hex(d)) = toks.get(k) {
+                                map.insert(c, utf16(d));
+                                c += 1;
+                                k += 1;
+                            }
+                            k += 1;
+                        }
+                        _ => break,
+                    }
+                }
+            }
+            _ => k += 1,
+        }
+    }
+    map
+}
+
 struct Interp<'a> {
     doc: &'a Document,
     page: &'a mut Page,
@@ -172,6 +304,8 @@ struct Interp<'a> {
     pts: Vec<f32>,
     cur: (f32, f32),
     start: (f32, f32),
+    fonts: HashMap<ObjectId, Rc<Font>>,
+    ts: TextState,
 }
 
 fn fl(o: &Object) -> Option<f32> {
@@ -240,6 +374,124 @@ impl<'a> Interp<'a> {
             self.gs.phase * scale,
             eo,
         ));
+    }
+
+    fn text_move(&mut self, tx: f32, ty: f32) {
+        self.ts.tlm = mat_mul(&[1.0, 0.0, 0.0, 1.0, tx, ty], &self.ts.tlm);
+        self.ts.tm = self.ts.tlm;
+    }
+
+    fn load_font(&mut self, name: Option<&Object>, res: Option<&Dictionary>) -> Option<Rc<Font>> {
+        let name = name?.as_name().ok()?;
+        let fo = res?.get(b"Font").ok().and_then(|o| dict_of(self.doc, o))?.get(name).ok()?;
+        let (id, obj) = self.doc.dereference(fo).ok()?;
+        if let Some(id) = id {
+            if let Some(f) = self.fonts.get(&id) {
+                return Some(f.clone());
+            }
+        }
+        let Object::Dictionary(d) = obj else { return None };
+        let mut f = Font { dw: 1000.0, ..Default::default() };
+        let sub = d.get(b"Subtype").ok().and_then(|o| o.as_name().ok());
+        if sub == Some(b"Type0") {
+            f.two_byte = true;
+            let desc = d
+                .get(b"DescendantFonts")
+                .ok()
+                .and_then(|o| self.doc.dereference(o).ok())
+                .and_then(|(_, o)| if let Object::Array(a) = o { a.first() } else { None })
+                .and_then(|o| dict_of(self.doc, o));
+            if let Some(dd) = desc {
+                if let Some(w) = dd.get(b"DW").ok().and_then(fl) {
+                    f.dw = w;
+                }
+                if let Some(Object::Array(w)) = dd.get(b"W").ok().and_then(|o| self.doc.dereference(o).ok()).map(|(_, o)| o) {
+                    let num = |o: &Object| self.doc.dereference(o).ok().and_then(|(_, o)| fl(o));
+                    let mut i = 0;
+                    while i < w.len() {
+                        let Some(c) = num(&w[i]) else { break };
+                        match w.get(i + 1).and_then(|o| self.doc.dereference(o).ok()).map(|(_, o)| o) {
+                            Some(Object::Array(list)) => {
+                                for (k, x) in list.iter().enumerate() {
+                                    if let Some(v) = num(x) {
+                                        f.w.insert(c as u32 + k as u32, v);
+                                    }
+                                }
+                                i += 2;
+                            }
+                            _ => {
+                                let (Some(c2), Some(v)) = (w.get(i + 1).and_then(num), w.get(i + 2).and_then(num)) else { break };
+                                for cc in (c as u32)..=(c2 as u32).min(c as u32 + 65535) {
+                                    f.w.insert(cc, v);
+                                }
+                                i += 3;
+                            }
+                        }
+                    }
+                }
+            }
+        } else {
+            f.first = d.get(b"FirstChar").ok().and_then(fl).unwrap_or(0.0) as u32;
+            if let Some(Object::Array(w)) = d.get(b"Widths").ok().and_then(|o| self.doc.dereference(o).ok()).map(|(_, o)| o) {
+                f.widths = w.iter().map(|o| self.doc.dereference(o).ok().and_then(|(_, o)| fl(o)).unwrap_or(500.0)).collect();
+            }
+            f.dw = 500.0;
+        }
+        if let Some(Object::Stream(st)) = d.get(b"ToUnicode").ok().and_then(|o| self.doc.dereference(o).ok()).map(|(_, o)| o) {
+            if let Ok(data) = st.decompressed_content() {
+                f.uni = parse_cmap(&data);
+            }
+        }
+        let rc = Rc::new(f);
+        if let Some(id) = id {
+            self.fonts.insert(id, rc.clone());
+        }
+        Some(rc)
+    }
+
+    fn show(&mut self, pieces: &[Piece]) {
+        let Some(font) = self.ts.font.clone() else { return };
+        let ts = &self.ts;
+        let trm = mat_mul(&[ts.fs * ts.th, 0.0, 0.0, ts.fs, 0.0, ts.rise], &mat_mul(&ts.tm, &self.gs.ctm));
+        let (fs, tc, tw, th) = (ts.fs, ts.tc, ts.tw, ts.th);
+        let mut text = String::new();
+        let mut tm = self.ts.tm;
+        for p in pieces {
+            match p {
+                Piece::Adj(v) => tm = mat_mul(&[1.0, 0.0, 0.0, 1.0, -v / 1000.0 * fs * th, 0.0], &tm),
+                Piece::Str(b) => {
+                    let step = if font.two_byte { 2 } else { 1 };
+                    for ch in b.chunks(step) {
+                        let code = hex_val(ch);
+                        match font.uni.get(&code) {
+                            Some(t) => text.push_str(t),
+                            None if !font.two_byte && (32..127).contains(&code) => text.push(code as u8 as char),
+                            None => {}
+                        }
+                        let w = if font.two_byte {
+                            font.w.get(&code).copied().unwrap_or(font.dw)
+                        } else {
+                            font.widths.get(code.wrapping_sub(font.first) as usize).copied().unwrap_or(font.dw)
+                        };
+                        let space = if !font.two_byte && code == 32 { tw } else { 0.0 };
+                        tm = mat_mul(&[1.0, 0.0, 0.0, 1.0, (w / 1000.0 * fs + tc + space) * th, 0.0], &tm);
+                    }
+                }
+            }
+        }
+        self.ts.tm = tm;
+        if self.ts.mode == 3 || text.trim().is_empty() {
+            return;
+        }
+        let size = (trm[2] * trm[2] + trm[3] * trm[3]).sqrt();
+        self.page.labels.push(TextItem {
+            x: trm[4],
+            y: trm[5],
+            size,
+            angle: trm[1].atan2(trm[0]),
+            text,
+            color: self.gs.fill,
+        });
     }
 
     fn set_color(&mut self, args: &[Object], stroke: bool) {
@@ -351,7 +603,65 @@ impl<'a> Interp<'a> {
                 }
                 "G" | "RG" | "K" | "SC" | "SCN" => self.set_color(a, true),
                 "g" | "rg" | "k" | "sc" | "scn" => self.set_color(a, false),
-                "Tj" | "TJ" | "'" | "\"" => self.page.texts += 1,
+                "BT" => {
+                    self.ts.tm = IDENT;
+                    self.ts.tlm = IDENT;
+                }
+                "Tf" => {
+                    self.ts.fs = n(1);
+                    self.ts.font = self.load_font(a.first(), res);
+                }
+                "Tm" => {
+                    self.ts.tm = [n(0), n(1), n(2), n(3), n(4), n(5)];
+                    self.ts.tlm = self.ts.tm;
+                }
+                "Td" => self.text_move(n(0), n(1)),
+                "TD" => {
+                    self.ts.tl = -n(1);
+                    self.text_move(n(0), n(1));
+                }
+                "T*" => self.text_move(0.0, -self.ts.tl),
+                "TL" => self.ts.tl = n(0),
+                "Tc" => self.ts.tc = n(0),
+                "Tw" => self.ts.tw = n(0),
+                "Tz" => self.ts.th = n(0) / 100.0,
+                "Ts" => self.ts.rise = n(0),
+                "Tr" => self.ts.mode = n(0) as i64,
+                "Tj" => {
+                    self.page.texts += 1;
+                    if let Some(Object::String(b, _)) = a.first() {
+                        self.show(&[Piece::Str(b)]);
+                    }
+                }
+                "'" => {
+                    self.page.texts += 1;
+                    self.text_move(0.0, -self.ts.tl);
+                    if let Some(Object::String(b, _)) = a.first() {
+                        self.show(&[Piece::Str(b)]);
+                    }
+                }
+                "\"" => {
+                    self.page.texts += 1;
+                    self.ts.tw = n(0);
+                    self.ts.tc = n(1);
+                    self.text_move(0.0, -self.ts.tl);
+                    if let Some(Object::String(b, _)) = a.get(2) {
+                        self.show(&[Piece::Str(b)]);
+                    }
+                }
+                "TJ" => {
+                    self.page.texts += 1;
+                    if let Some(Object::Array(arr)) = a.first() {
+                        let pieces: Vec<Piece> = arr
+                            .iter()
+                            .filter_map(|o| match o {
+                                Object::String(b, _) => Some(Piece::Str(b)),
+                                o => fl(o).map(Piece::Adj),
+                            })
+                            .collect();
+                        self.show(&pieces);
+                    }
+                }
                 "sh" | "BI" => self.page.images += 1,
                 "Do" if depth < 8 => self.do_xobject(a.first(), res, depth),
                 _ => {}
@@ -445,7 +755,7 @@ fn load_pdf(bytes: &[u8]) -> Result<Page, String> {
     let res_obj = inherited(&doc, pid, b"Resources");
     let res = res_obj.as_ref().and_then(|o| dict_of(&doc, o));
 
-    let mut page = Page { paths: Vec::new(), media, rotate, texts: 0, images: 0 };
+    let mut page = Page { paths: Vec::new(), labels: Vec::new(), media, rotate, texts: 0, images: 0 };
     let mut it = Interp {
         doc: &doc,
         page: &mut page,
@@ -462,6 +772,8 @@ fn load_pdf(bytes: &[u8]) -> Result<Page, String> {
         pts: Vec::new(),
         cur: (0.0, 0.0),
         start: (0.0, 0.0),
+        fonts: HashMap::new(),
+        ts: TextState { tm: IDENT, tlm: IDENT, font: None, fs: 0.0, tc: 0.0, tw: 0.0, th: 1.0, tl: 0.0, rise: 0.0, mode: 0 },
     };
     it.run(&content, res, 0);
     Ok(page)

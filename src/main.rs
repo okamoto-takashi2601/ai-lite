@@ -67,7 +67,10 @@ fn cli(a: &[String]) {
         }
     }
     let est: f32 = page.paths.iter().zip(&alive).filter(|(p, a)| **a && p.stroke.is_some()).map(|(p, _)| p.est).sum();
-    log += &format!("lines={l} curves={c} est={est:.0}\n");
+    log += &format!("lines={l} curves={c} est={est:.0} labels={}\n", page.labels.len());
+    for t in page.labels.iter().take(12) {
+        log += &format!("  [{:.1},{:.1}] size={:.1} ang={:.2} {}\n", t.x, t.y, t.size, t.angle, t.text);
+    }
     std::fs::write(format!("{out}.txt"), log).unwrap();
 }
 
@@ -111,6 +114,7 @@ struct App {
     frame_ms: f32,
     lang: Lang,
     about: bool,
+    show_text: bool,
 }
 
 impl Default for App {
@@ -136,6 +140,7 @@ impl Default for App {
             frame_ms: 0.0,
             lang: Lang::load(),
             about: false,
+            show_text: true,
         }
     }
 }
@@ -271,11 +276,12 @@ impl App {
             Color32::from_rgb(0, 140, 0)
         };
         ui.colored_label(col, lang.f("entity", &[segs.to_string()]));
-        if page.texts + page.images > 0 {
-            ui.colored_label(
-                Color32::from_rgb(200, 120, 0),
-                lang.f("skipped", &[page.texts.to_string(), page.images.to_string()]),
-            );
+        if !page.labels.is_empty() {
+            ui.checkbox(&mut self.show_text, lang.f("show_text", &[page.labels.len().to_string()]));
+            ui.colored_label(Color32::from_rgb(200, 120, 0), lang.t("text_note"));
+        }
+        if page.images > 0 {
+            ui.colored_label(Color32::from_rgb(200, 120, 0), lang.f("skipped", &[page.images.to_string()]));
         }
         ui.checkbox(&mut self.strokes_only, lang.t("strokes_only"));
         ui.separator();
@@ -480,6 +486,19 @@ impl App {
                 }
             }
             flush(&mut buf, &painter);
+        }
+        if self.show_text {
+            for t in &page.labels {
+                let px = t.size * z;
+                let pos = to_screen(t.x, t.y);
+                if px < 3.0 || !clip.expand(px * 4.0).contains(pos) {
+                    continue;
+                }
+                let col = c32(t.color.rgb());
+                let galley = painter.layout_no_wrap(t.text.clone(), egui::FontId::proportional(px), col);
+                let off = egui::emath::Rot2::from_angle(-t.angle) * Vec2::new(0.0, px * 0.9);
+                painter.add(Shape::Text(egui::epaint::TextShape::new(pos - off, galley, col).with_angle(-t.angle)));
+            }
         }
         self.frame_ms = t0.elapsed().as_secs_f32() * 1000.0;
         let _ = count_drawn;

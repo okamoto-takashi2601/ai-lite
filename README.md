@@ -10,7 +10,7 @@
 - 線をクリック: 同じ種類（色・太さ・破線）の線をすべて選択。Ctrl+クリックで 1 本のみ
 - ドラッグで範囲選択、Delete で削除、Ctrl+Z で元に戻す、ホイールでズーム、中/右ボタンドラッグで移動
 - フィルタ: 線の色、短いパス、細い線、重複パス、塗りのみ
-- 保存は PDF（ベクター）。テキストと画像は保存されません
+- テキスト（寸法・注記）を画面に表示できます（表示のみ）。保存は PDF（ベクター）で、テキストと画像は保存されません
 - 言語: 日本語 / Tiếng Việt / English（上部のメニューで切替）
 
 [Releases](../../releases) から `ai-lite.exe` をダウンロードして実行してください（インストール不要）。
@@ -23,7 +23,7 @@
 - Nhấp vào một nét: chọn tất cả nét cùng loại (màu, độ dày, nét đứt). Ctrl+nhấp: chỉ 1 path
 - Kéo để chọn khung, Delete để xoá, Ctrl+Z để hoàn tác, lăn chuột để zoom, kéo chuột giữa/phải để di chuyển
 - Bộ lọc: màu nét, path ngắn, nét mảnh, path trùng, path chỉ có fill
-- Lưu ra PDF vector. Chữ và ảnh không được lưu
+- Hiển thị chữ và số kích thước trên màn hình (chỉ để xem). Lưu ra PDF vector; chữ và ảnh không được lưu
 - Ngôn ngữ: 日本語 / Tiếng Việt / English (đổi ở menu trên cùng)
 
 Tải `ai-lite.exe` ở mục [Releases](../../releases) và chạy trực tiếp, không cần cài đặt.
@@ -36,7 +36,7 @@ A very lightweight Windows tool that opens heavy AI / PDF files, lets you delete
 - Click a stroke: selects every stroke of the same type (color, width, dash). Ctrl+click selects one path
 - Drag to box-select, Delete to remove, Ctrl+Z to undo, wheel to zoom, middle/right drag to pan
 - Filters: stroke color, short paths, thin strokes, duplicate paths, fill-only paths
-- Saves vector PDF. Text and images are not kept
+- Shows text and dimension labels on screen (view only). Saves vector PDF; text and images are not kept
 - Languages: 日本語 / Tiếng Việt / English (switch in the top bar)
 
 Download `ai-lite.exe` from [Releases](../../releases) and run it; no installation needed.

@@ -13,7 +13,16 @@ use std::path::PathBuf;
 use std::sync::mpsc::{channel, Receiver};
 use std::sync::Arc;
 
+fn log(msg: &str) {
+    use std::io::Write;
+    let path = std::env::temp_dir().join("ai-lite.log");
+    if let Ok(mut f) = std::fs::OpenOptions::new().create(true).append(true).open(path) {
+        let _ = writeln!(f, "{msg}");
+    }
+}
+
 fn main() -> eframe::Result {
+    log("main: start");
     let args: Vec<String> = std::env::args().skip(1).collect();
     if args.first().map(String::as_str) == Some("--update") {
         let log = args.get(1).cloned().unwrap_or_default();
@@ -33,6 +42,7 @@ fn main() -> eframe::Result {
         return Ok(());
     }
     std::panic::set_hook(Box::new(|info| {
+        log(&format!("panic: {info}"));
         error_box(&info.to_string());
     }));
     let mut opts = eframe::NativeOptions {
@@ -45,6 +55,10 @@ fn main() -> eframe::Result {
         eframe::egui_wgpu::WgpuSetupCreateNew {
             native_adapter_selector: Some(std::sync::Arc::new(|adapters, surface| {
                 use eframe::wgpu::DeviceType;
+                for a in adapters {
+                    let i = a.get_info();
+                    log(&format!("adapter: {} {:?} {:?}", i.name, i.backend, i.device_type));
+                }
                 adapters
                     .iter()
                     .filter(|a| surface.is_none_or(|s| a.is_surface_supported(s)))
@@ -61,10 +75,12 @@ fn main() -> eframe::Result {
             ..eframe::egui_wgpu::WgpuSetupCreateNew::without_display_handle()
         },
     );
+    log("main: run_native");
     let r = eframe::run_native(
         "AI Lite",
         opts,
         Box::new(move |cc| {
+            log("main: window created");
             setup_fonts(&cc.egui_ctx);
             update::cleanup();
             let mut app = App::default();
@@ -75,6 +91,7 @@ fn main() -> eframe::Result {
             Ok(Box::new(app))
         }),
     );
+    log(&format!("main: run_native returned {:?}", r.as_ref().err().map(|e| e.to_string())));
     if let Err(e) = &r {
         error_box(&e.to_string());
     }

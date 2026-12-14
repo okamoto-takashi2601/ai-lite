@@ -156,6 +156,7 @@ struct App {
     frame_ms: f32,
     lang: Lang,
     about: bool,
+    help: bool,
     show_text: bool,
     new_version: Option<String>,
     upd_check: Option<Receiver<Option<String>>>,
@@ -185,6 +186,7 @@ impl Default for App {
             frame_ms: 0.0,
             lang: Lang::load(),
             about: false,
+            help: false,
             show_text: true,
             new_version: None,
             upd_check: None,
@@ -740,9 +742,6 @@ impl eframe::App for App {
         let lang = self.lang;
         egui::Panel::top("top").show(ui, |ui| {
             ui.horizontal(|ui| {
-                ui.selectable_value(&mut self.about, false, lang.t("tab_edit"));
-                ui.selectable_value(&mut self.about, true, lang.t("tab_about"));
-                ui.separator();
                 if ui.button(lang.t("open")).clicked() {
                     if let Some(p) = rfd::FileDialog::new().add_filter("PDF / AI / EPS", &["pdf", "ai", "eps"]).pick_file() {
                         self.open(p);
@@ -782,6 +781,12 @@ impl eframe::App for App {
                     self.fit_pending = true;
                 }
                 ui.separator();
+                if ui.button(lang.t("help_btn")).clicked() {
+                    self.help = true;
+                }
+                if ui.button(lang.t("tab_about")).clicked() {
+                    self.about = true;
+                }
                 let cur = Lang::ALL.iter().find(|(l, _)| *l == self.lang).unwrap().1;
                 egui::ComboBox::from_id_salt("lang").selected_text(cur).show_ui(ui, |ui| {
                     for (l, name) in Lang::ALL {
@@ -812,24 +817,53 @@ impl eframe::App for App {
                 });
             });
         });
+        egui::Panel::left("side").exact_size(240.0).show(ui, |ui| self.side_panel(ui));
+        egui::CentralPanel::default().frame(egui::Frame::NONE).show(ui, |ui| self.canvas(ui));
+        if self.help {
+            let mut close = false;
+            let m = egui::Modal::new(egui::Id::new("help")).show(ui.ctx(), |ui| {
+                ui.set_width(520.0);
+                ui.heading(lang.t("help_btn"));
+                ui.separator();
+                egui::ScrollArea::vertical().max_height(420.0).show(ui, |ui| {
+                    for line in lang.t("help_body").lines() {
+                        if let Some(h) = line.strip_prefix('■') {
+                            ui.add_space(6.0);
+                            ui.strong(h.trim());
+                        } else if !line.is_empty() {
+                            ui.label(line);
+                        }
+                    }
+                });
+                ui.separator();
+                ui.vertical_centered(|ui| close = ui.button(lang.t("close")).clicked());
+            });
+            if close || m.should_close() {
+                self.help = false;
+            }
+        }
         if self.about {
-            egui::CentralPanel::default().show(ui, |ui| {
+            let mut close = false;
+            let m = egui::Modal::new(egui::Id::new("about")).show(ui.ctx(), |ui| {
+                ui.set_width(320.0);
                 ui.vertical_centered(|ui| {
-                    ui.add_space(40.0);
+                    ui.add_space(8.0);
                     ui.heading("AI Lite");
                     ui.label(lang.t("about_desc"));
-                    ui.add_space(16.0);
+                    ui.add_space(12.0);
                     ui.label(format!("{}: {}", lang.t("version"), env!("CARGO_PKG_VERSION")));
-                    ui.add_space(16.0);
+                    ui.add_space(12.0);
                     ui.strong(lang.t("developer"));
                     ui.label("Okamoto Takashi");
                     ui.label("okatech0311@gmail.com");
                     ui.hyperlink("https://www.okadev.jp");
+                    ui.add_space(12.0);
+                    close = ui.button(lang.t("close")).clicked();
                 });
             });
-            return;
+            if close || m.should_close() {
+                self.about = false;
+            }
         }
-        egui::Panel::left("side").exact_size(240.0).show(ui, |ui| self.side_panel(ui));
-        egui::CentralPanel::default().frame(egui::Frame::NONE).show(ui, |ui| self.canvas(ui));
     }
 }

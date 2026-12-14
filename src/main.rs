@@ -3,6 +3,7 @@
 mod eps;
 mod i18n;
 mod model;
+mod update;
 use i18n::Lang;
 
 use eframe::egui::{self, Color32, Pos2, Rect, Sense, Shape, Stroke, Vec2};
@@ -14,6 +15,15 @@ use std::sync::Arc;
 
 fn main() -> eframe::Result {
     let args: Vec<String> = std::env::args().skip(1).collect();
+    if args.first().map(String::as_str) == Some("--update") {
+        let log = args.get(1).cloned().unwrap_or_default();
+        let r = match update::check() {
+            Some(tag) => format!("new {tag}: {:?}", update::apply()),
+            None => "no update".to_string(),
+        };
+        let _ = std::fs::write(log, r);
+        return Ok(());
+    }
     if args.first().map(String::as_str) == Some("--scan") {
         scan(&args[1..]);
         return Ok(());
@@ -33,7 +43,9 @@ fn main() -> eframe::Result {
         opts,
         Box::new(move |cc| {
             setup_fonts(&cc.egui_ctx);
+            update::cleanup();
             let mut app = App::default();
+            app.start_update_check();
             if let Some(p) = args.first() {
                 app.open(PathBuf::from(p));
             }
@@ -145,6 +157,9 @@ struct App {
     lang: Lang,
     about: bool,
     show_text: bool,
+    new_version: Option<String>,
+    upd_check: Option<Receiver<Option<String>>>,
+    upd_apply: Option<Receiver<Result<(), String>>>,
 }
 
 impl Default for App {
@@ -171,6 +186,9 @@ impl Default for App {
             lang: Lang::load(),
             about: false,
             show_text: true,
+            new_version: None,
+            upd_check: None,
+            upd_apply: None,
         }
     }
 }
@@ -191,6 +209,22 @@ impl App {
                 .and_then(|b| model::load(&b))
                 .map(|p| (p, name));
             let _ = tx.send(r);
+        });
+    }
+
+    fn start_update_check(&mut self) {
+        let (tx, rx) = channel();
+        self.upd_check = Some(rx);
+        std::thread::spawn(move || {
+            let _ = tx.send(update::check());
+        });
+    }
+
+    fn start_update_apply(&mut self) {
+        let (tx, rx) = channel();
+        self.upd_apply = Some(rx);
+        std::thread::spawn(move || {
+            let _ = tx.send(update::apply());
         });
     }
 
@@ -653,6 +687,27 @@ impl eframe::App for App {
                 Err(_) => ctx.request_repaint(),
             }
         }
+        if let Some(rx) = &self.upd_check {
+            match rx.try_recv() {
+                Ok(v) => {
+                    self.new_version = v;
+                    self.upd_check = None;
+                }
+                Err(std::sync::mpsc::TryRecvError::Disconnected) => self.upd_check = None,
+                Err(_) => ctx.request_repaint_after(std::time::Duration::from_secs(1)),
+            }
+        }
+        if let Some(rx) = &self.upd_apply {
+            match rx.try_recv() {
+                Ok(Ok(())) => std::process::exit(0),
+                Ok(Err(e)) => {
+                    self.msg = self.lang.f("upd_fail", &[e]);
+                    self.upd_apply = None;
+                }
+                Err(std::sync::mpsc::TryRecvError::Disconnected) => self.upd_apply = None,
+                Err(_) => ctx.request_repaint_after(std::time::Duration::from_millis(300)),
+            }
+        }
         if let Some(f) = ctx.input(|i| i.raw.dropped_files.first().and_then(|f| Some(f.path().to_path_buf()))) {
             self.open(f);
         }
@@ -737,6 +792,18 @@ impl eframe::App for App {
                 });
             });
         });
+        if let Some(tag) = self.new_version.clone() {
+            egui::Panel::top("update").show(ui, |ui| {
+                ui.horizontal(|ui| {
+                    ui.colored_label(Color32::from_rgb(40, 160, 80), lang.f("upd_avail", &[tag]));
+                    if self.upd_apply.is_some() {
+                        ui.label(lang.t("upd_busy"));
+                    } else if ui.button(lang.t("upd_btn")).clicked() {
+                        self.start_update_apply();
+                    }
+                });
+            });
+        }
         egui::Panel::bottom("bottom").show(ui, |ui| {
             ui.horizontal(|ui| {
                 ui.label(if self.msg.is_empty() { lang.t("hint0") } else { &self.msg });

@@ -12,6 +12,7 @@
 - フィルタ: 線の色、短いパス、細い線、重複パス、塗りのみ
 - テキスト（寸法・注記）を画面に表示できます（表示のみ）。保存は PDF（ベクター）で、テキストと画像は保存されません
 - 言語: 日本語 / Tiếng Việt / English（上部のメニューで切替）
+- 自動更新: 起動時に新しいバージョンを確認し、ボタン 1 つで更新できます
 
 [Releases](../../releases) から `ai-lite.exe` をダウンロードして実行してください（インストール不要）。
 
@@ -25,6 +26,7 @@
 - Bộ lọc: màu nét, path ngắn, nét mảnh, path trùng, path chỉ có fill
 - Hiển thị chữ và số kích thước trên màn hình (chỉ để xem). Lưu ra PDF vector; chữ và ảnh không được lưu
 - Ngôn ngữ: 日本語 / Tiếng Việt / English (đổi ở menu trên cùng)
+- Tự cập nhật: khi mở app sẽ kiểm tra bản mới và cập nhật chỉ với một nút bấm
 
 Tải `ai-lite.exe` ở mục [Releases](../../releases) và chạy trực tiếp, không cần cài đặt.
 
@@ -38,6 +40,7 @@ A very lightweight Windows tool that opens heavy AI / PDF files, lets you delete
 - Filters: stroke color, short paths, thin strokes, duplicate paths, fill-only paths
 - Shows text and dimension labels on screen (view only). Saves vector PDF; text and images are not kept
 - Languages: 日本語 / Tiếng Việt / English (switch in the top bar)
+- Auto-update: checks for a new version on startup and updates with one click
 
 Download `ai-lite.exe` from [Releases](../../releases) and run it; no installation needed.
 

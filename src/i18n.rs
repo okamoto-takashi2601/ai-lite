@@ -66,6 +66,10 @@ impl Lang {
 }
 
 const TABLE: &[(&str, [&str; 3])] = &[
+    ("upd_avail", ["新しいバージョン {} があります", "Có phiên bản mới {}", "New version {} is available"]),
+    ("upd_btn", ["今すぐ更新", "Cập nhật ngay", "Update now"]),
+    ("upd_busy", ["更新中...", "Đang cập nhật...", "Updating..."]),
+    ("upd_fail", ["更新に失敗しました: {}", "Cập nhật thất bại: {}", "Update failed: {}"]),
     ("tab_edit", ["編集", "Chỉnh sửa", "Editor"]),
     ("tab_about", ["情報", "Giới thiệu", "About"]),
     ("about_desc", ["AI / PDF の線を削除して軽量化するツール", "Công cụ làm nhẹ file AI / PDF bằng cách xoá đường nét", "Lightweight tool to slim down AI / PDF files by deleting strokes"]),

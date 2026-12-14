@@ -62,12 +62,25 @@ fn main() -> eframe::Result {
                 adapters
                     .iter()
                     .filter(|a| surface.is_none_or(|s| a.is_surface_supported(s)))
-                    .min_by_key(|a| match a.get_info().device_type {
-                        DeviceType::DiscreteGpu => 0,
-                        DeviceType::IntegratedGpu => 1,
-                        DeviceType::VirtualGpu => 2,
-                        DeviceType::Cpu => 3,
-                        DeviceType::Other => 4,
+                    .min_by_key(|a| {
+                        let i = a.get_info();
+                        let backend = match i.backend {
+                            eframe::wgpu::Backend::Dx12 => 0,
+                            eframe::wgpu::Backend::Gl => 1,
+                            _ => 2,
+                        };
+                        let kind = match i.device_type {
+                            DeviceType::DiscreteGpu => 0,
+                            DeviceType::IntegratedGpu => 1,
+                            DeviceType::VirtualGpu => 2,
+                            DeviceType::Cpu => 3,
+                            DeviceType::Other => 4,
+                        };
+                        (kind >= 3, backend, kind)
+                    })
+                    .inspect(|a| {
+                        let i = a.get_info();
+                        log(&format!("selected: {} {:?}", i.name, i.backend));
                     })
                     .cloned()
                     .ok_or_else(|| "no usable graphics adapter".to_string())

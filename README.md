@@ -6,7 +6,7 @@
 
 重い AI / PDF ファイルを開き、不要な線を削除して軽量な PDF として保存する Windows 用の超軽量ツールです。
 
-- 対応: PDF、PDF 互換の AI（Illustrator 9 以降）。PostScript 形式の EPS / 旧 AI は未対応
+- 対応: PDF、PDF 互換の AI（Illustrator 9 以降）、Illustrator 形式の EPS / 旧 AI（PostScript）。他のソフト（CorelDRAW 等）が出力した EPS は未対応
 - 線をクリック: 同じ種類（色・太さ・破線）の線をすべて選択。Ctrl+クリックで 1 本のみ
 - ドラッグで範囲選択、Delete で削除、Ctrl+Z で元に戻す、ホイールでズーム、中/右ボタンドラッグで移動
 - フィルタ: 線の色、短いパス、細い線、重複パス、塗りのみ
@@ -19,7 +19,7 @@
 
 Ứng dụng Windows siêu nhẹ để mở file AI / PDF nặng, xoá các đường nét không cần thiết và lưu thành PDF nhẹ.
 
-- Hỗ trợ: PDF, AI dạng PDF (Illustrator 9 trở lên). Chưa hỗ trợ EPS / AI kiểu PostScript cũ
+- Hỗ trợ: PDF, AI dạng PDF (Illustrator 9 trở lên), EPS / AI cũ kiểu PostScript do Illustrator tạo ra. Chưa hỗ trợ EPS từ phần mềm khác (CorelDRAW...)
 - Nhấp vào một nét: chọn tất cả nét cùng loại (màu, độ dày, nét đứt). Ctrl+nhấp: chỉ 1 path
 - Kéo để chọn khung, Delete để xoá, Ctrl+Z để hoàn tác, lăn chuột để zoom, kéo chuột giữa/phải để di chuyển
 - Bộ lọc: màu nét, path ngắn, nét mảnh, path trùng, path chỉ có fill
@@ -32,7 +32,7 @@ Tải `ai-lite.exe` ở mục [Releases](../../releases) và chạy trực tiế
 
 A very lightweight Windows tool that opens heavy AI / PDF files, lets you delete unneeded strokes, and saves a slim PDF.
 
-- Supports PDF and PDF-based AI (Illustrator 9+). PostScript EPS / legacy AI is not supported
+- Supports PDF, PDF-based AI (Illustrator 9+), and Illustrator-generated EPS / legacy PostScript AI. EPS from other software (CorelDRAW, etc.) is not supported
 - Click a stroke: selects every stroke of the same type (color, width, dash). Ctrl+click selects one path
 - Drag to box-select, Delete to remove, Ctrl+Z to undo, wheel to zoom, middle/right drag to pan
 - Filters: stroke color, short paths, thin strokes, duplicate paths, fill-only paths

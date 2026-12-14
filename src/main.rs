@@ -14,6 +14,10 @@ use std::sync::Arc;
 
 fn main() -> eframe::Result {
     let args: Vec<String> = std::env::args().skip(1).collect();
+    if args.first().map(String::as_str) == Some("--scan") {
+        scan(&args[1..]);
+        return Ok(());
+    }
     if args.first().map(String::as_str) == Some("--cli") {
         cli(&args[1..]);
         return Ok(());
@@ -36,6 +40,32 @@ fn main() -> eframe::Result {
             Ok(Box::new(app))
         }),
     )
+}
+
+fn scan(a: &[String]) {
+    use std::io::Write;
+    let (Some(list), Some(out)) = (a.first(), a.get(1)) else { return };
+    let list = std::fs::read_to_string(list).unwrap_or_default();
+    let mut f = std::fs::File::create(out).unwrap();
+    for line in list.lines() {
+        let path = line.split('\t').next_back().unwrap_or("");
+        if path.is_empty() {
+            continue;
+        }
+        let t = std::time::Instant::now();
+        let res = std::panic::catch_unwind(|| std::fs::read(path).map_err(|e| e.to_string()).and_then(|b| model::load(&b)));
+        let ms = t.elapsed().as_millis();
+        let row = match res {
+            Err(_) => format!("PANIC\t-\t-\t-\t-\t{ms}"),
+            Ok(Err(e)) => format!("ERR:{e}\t-\t-\t-\t-\t{ms}"),
+            Ok(Ok(p)) => {
+                let est: f32 = p.paths.iter().filter(|q| q.stroke.is_some()).map(|q| q.est).sum();
+                format!("OK\t{}\t{}\t{}\t{}\t{ms}\t{:.0}", p.paths.len(), p.labels.len(), p.texts, p.images, est)
+            }
+        };
+        let _ = writeln!(f, "{row}\t{path}");
+        let _ = f.flush();
+    }
 }
 
 fn cli(a: &[String]) {
@@ -610,6 +640,7 @@ impl eframe::App for App {
                     self.undo.clear();
                     self.msg = self.lang.f("opened", &[name.clone(), page.paths.len().to_string()]);
                     self.file_name = name;
+                    self.strokes_only = page.paths.iter().any(|p| p.stroke.is_some());
                     self.page = Some(page);
                     self.fit_pending = true;
                     self.stats_dirty = true;
